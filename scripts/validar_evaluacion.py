@@ -17,6 +17,7 @@ Termina con codigo 1 si encuentra algun problema. Solo biblioteca estandar.
 """
 import argparse
 import csv
+import re
 import sys
 from pathlib import Path
 
@@ -31,11 +32,32 @@ def leer_csv(ruta):
         return list(lector.fieldnames or []), list(lector)
 
 
+def contiene_termino(texto, termino):
+    """Busca el termino sin distinguir mayusculas.
+
+    Si el termino empieza o termina en cifra, no puede ser parte de un numero
+    mas largo: "9.0" no coincide dentro de "29.0" y "200" no coincide dentro
+    de "1200". Si se admite un punto despues ("75" coincide con "75.0 %").
+    """
+    texto = texto.lower()
+    termino = termino.lower()
+    patron = re.escape(termino)
+    if termino[:1].isdigit():
+        patron = r"(?<![\d.])" + patron
+    if termino[-1:].isdigit():
+        patron = patron + r"(?!\d)(?!\.\d*[1-9])"
+    return re.search(patron, texto) is not None
+
+
 def validar(ruta_evaluacion, carpeta_documentos, ruta_banco=None):
     errores = []
+    if not Path(ruta_evaluacion).is_file():
+        return [f"no existe el conjunto de evaluacion {ruta_evaluacion}"]
     columnas, filas = leer_csv(ruta_evaluacion)
     if columnas != COLUMNAS:
         return [f"columnas {columnas}, se esperaban {COLUMNAS}"]
+    if not filas:
+        return [f"{ruta_evaluacion} no tiene preguntas (solo cabecera)"]
 
     vistos = set()
     for numero, fila in enumerate(filas, start=2):
@@ -71,9 +93,9 @@ def validar(ruta_evaluacion, carpeta_documentos, ruta_banco=None):
         if not ruta_fuente.is_file():
             errores.append(f"{donde}: {fuente} no existe en {carpeta_documentos}")
             continue
-        texto = ruta_fuente.read_text(encoding="utf-8").lower()
+        texto = ruta_fuente.read_text(encoding="utf-8")
         for termino in terminos:
-            if termino.lower() not in texto:
+            if not contiene_termino(texto, termino):
                 errores.append(f"{donde}: el termino {termino!r} no aparece en {fuente}")
 
     if ruta_banco and Path(ruta_banco).is_file():

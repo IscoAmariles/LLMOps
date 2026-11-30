@@ -9,8 +9,9 @@ COLUMNAS = [
     "Energy_per_Renewable_Unit", "Renewable_Share", "Environmental_Status",
 ]
 
-# Cinco paises con los casos dificiles: empate ARG/BRA en 0.09, China justo
-# en la frontera 0.10, nombre con coma (Egipto) y un pais Green.
+# Paises con los casos dificiles: empate ARG/BRA en 0.09, China justo en la
+# frontera 0.10, nombre con coma (Egipto) y un pais Green. Los valores van con
+# precision completa, igual que en el Gold real (C7, C8 y C10 usan 1e-9).
 PAISES = [
     # nombre, codigo, capital, region, ingreso, consumo, renovable, share, estado
     ("Argentina", "ARG", "Buenos Aires", "Latin America & Caribbean",
@@ -23,7 +24,7 @@ PAISES = [
      "Middle East, North Africa, Afghanistan & Pakistan",
      "Lower middle income", 250, 10, "0.04", "Critical"),
     ("Norway", "NOR", "Oslo", "Europe & Central Asia", "High income",
-     220, 200, "0.909", "Green"),
+     220, 200, repr(200 / 220), "Green"),
     # Japon y Mexico: 7.1 % al redondear, pero Mexico es mayor sin redondear
     ("Japan", "JPN", "Tokyo", "East Asia & Pacific", "High income",
      850, 60, "0.07058823529411765", "Critical"),
@@ -53,7 +54,7 @@ def filas_gold(paises=PAISES):
     filas = []
     for nombre, cod, cap, reg, ing, consumo, renovable, share, estado in paises:
         filas.append([nombre, cod, cap, reg, ing, "-70.1", "4.6", consumo,
-                      renovable, round(consumo / (renovable + 1), 2), share,
+                      renovable, repr(consumo / (renovable + 1)), share,
                       estado])
     return filas
 

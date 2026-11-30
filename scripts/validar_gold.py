@@ -37,10 +37,19 @@ FILAS_ESPERADAS = 20
 UMBRAL_GREEN = 0.30
 UMBRAL_MODERATE = 0.10
 
-# Tolerancias: los CSV pueden traer valores redondeados (p. ej. 0.09 en vez
-# de 0.0909...). Un redondeo a 2 decimales desvia como maximo 0.005.
-TOL_PARTICIPACION = 0.006
-TOL_RELATIVA = 0.01
+# Tolerancia numerica de C7, C8 y C10. El ETL escribe los valores con
+# precision completa de punto flotante, asi que solo se admite el error de
+# redondeo de la propia division. Si algun dia el ETL redondea, estos
+# controles fallaran a proposito: hay que revisarlo, no ampliar la tolerancia.
+TOL = 1e-9
+
+RANGOS_COORDENADAS = {"Longitude": (-180.0, 180.0), "Latitude": (-90.0, 90.0)}
+NIVELES_INGRESO = {
+    "High income",
+    "Upper middle income",
+    "Lower middle income",
+    "Low income",
+}
 
 # Nombres de KPI -> clave interna. Se comparan sin tildes, en minusculas y
 # solo con letras y numeros, buscando que TODAS las palabras esten presentes.
@@ -87,22 +96,26 @@ def clave_kpi(nombre):
 
 
 def leer_kpis(ruta):
-    """Devuelve {nombre_original: valor_float}.
+    """Devuelve [(nombre_original, valor_float), ...] en el orden del CSV.
 
     Acepta formato largo (una fila por KPI: nombre, valor) o ancho (una sola
     fila con una columna por KPI).
     """
     columnas, filas = leer_csv(ruta)
     if len(filas) == 1 and len(columnas) > 2:
-        return {c: float(filas[0][c]) for c in columnas}
+        return [(c, float(filas[0][c])) for c in columnas]
     if len(columnas) < 2:
         raise ValueError(f"{ruta}: se esperaban al menos 2 columnas")
     nombre, valor = columnas[0], columnas[1]
-    return {fila[nombre]: float(fila[valor]) for fila in filas}
+    return [(fila[nombre], float(fila[valor])) for fila in filas]
 
 
 def numero(fila, columna):
     return float(fila[columna])
+
+
+def cerca(a, b):
+    return math.isclose(a, b, rel_tol=TOL, abs_tol=TOL)
 
 
 class Informe:
@@ -205,10 +218,10 @@ def controles(ruta_gold, ruta_kpis, filas_esperadas=FILAS_ESPERADAS):
     for f, c, r, p, _ in numericas:
         if not 0 <= p <= 1:
             errores.append(f"{f['Country_Code']}: Renewable_Share = {p} fuera de [0, 1]")
-        elif c > 0 and abs(p - r / c) > TOL_PARTICIPACION:
+        elif c > 0 and not cerca(p, r / c):
             errores.append(
                 f"{f['Country_Code']}: Renewable_Share = {p}, "
-                f"pero Renewable_Energy / Energy_Consumption = {r / c:.4f}"
+                f"pero Renewable_Energy / Energy_Consumption = {r / c!r}"
             )
     informe.registrar("C7", "Renewable_Share en [0, 1] y coherente", errores)
 
@@ -216,10 +229,10 @@ def controles(ruta_gold, ruta_kpis, filas_esperadas=FILAS_ESPERADAS):
     errores = []
     for f, c, r, _, q in numericas:
         esperado = c / (r + 1)
-        if not math.isclose(q, esperado, rel_tol=TOL_RELATIVA, abs_tol=0.01):
+        if not cerca(q, esperado):
             errores.append(
                 f"{f['Country_Code']}: Energy_per_Renewable_Unit = {q}, "
-                f"esperado {esperado:.4f}"
+                f"esperado {esperado!r}"
             )
     informe.registrar("C8", "Energy_per_Renewable_Unit = consumo / (renovable + 1)", errores)
 
@@ -245,8 +258,12 @@ def controles(ruta_gold, ruta_kpis, filas_esperadas=FILAS_ESPERADAS):
     try:
         kpis = leer_kpis(ruta_kpis)
     except (OSError, ValueError, KeyError) as error:
-        kpis = {}
+        kpis = []
         errores.append(f"no se pudo leer {ruta_kpis}: {error}")
+    if not kpis and not errores:
+        errores.append(f"{ruta_kpis} no tiene KPIs (solo cabecera o vacio)")
+    if not numericas:
+        errores.append("no hay filas numericas en el Gold para calcular los KPIs")
     if numericas and kpis:
         consumos = [c for _, c, _, _, _ in numericas]
         renovables = [r for _, _, r, _, _ in numericas]
@@ -261,19 +278,45 @@ def controles(ruta_gold, ruta_kpis, filas_esperadas=FILAS_ESPERADAS):
             "cantidad_critical": estados.count("Critical"),
         }
         vistos = set()
-        for nombre, valor in kpis.items():
+        for nombre, valor in kpis:
             clave = clave_kpi(nombre)
             if clave is None:
                 errores.append(f"KPI no reconocido: {nombre!r} (ajusta PATRONES_KPI)")
                 continue
+            if clave in vistos:
+                errores.append(f"KPI repetido: {nombre!r} ({clave})")
+                continue
             vistos.add(clave)
             esperado = calculados[clave]
-            if not math.isclose(valor, esperado, rel_tol=1e-3, abs_tol=0.01):
-                errores.append(f"{nombre}: kpis.csv dice {valor}, el Gold da {esperado:.4f}")
+            if not cerca(valor, esperado):
+                errores.append(f"{nombre}: kpis.csv dice {valor}, el Gold da {esperado!r}")
         for clave in calculados:
             if clave not in vistos:
                 errores.append(f"falta el KPI {clave} en kpis.csv")
     informe.registrar("C10", "KPIs coinciden con el Gold", errores)
+
+    # C11
+    errores = []
+    for f in filas:
+        for columna, (minimo, maximo) in RANGOS_COORDENADAS.items():
+            try:
+                valor = numero(f, columna)
+            except ValueError:
+                errores.append(f"{f['Country_Code']}: {columna} no numerico ({f[columna]!r})")
+                continue
+            if not minimo <= valor <= maximo:
+                errores.append(
+                    f"{f['Country_Code']}: {columna} = {valor} fuera de [{minimo}, {maximo}]"
+                )
+    informe.registrar("C11", "Longitude en [-180, 180] y Latitude en [-90, 90]", errores)
+
+    # C12
+    errores = [
+        f"{f['Country_Code']}: Income_Level {f['Income_Level']!r} fuera del dominio"
+        for f in filas
+        if f["Income_Level"] not in NIVELES_INGRESO
+    ]
+    informe.registrar("C12", "Income_Level dentro del dominio del World Bank", errores)
 
     return informe
 
