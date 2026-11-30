@@ -158,7 +158,7 @@ def chunker_indice(ruta=RUTA_META_INDICE):
 # ---------------------------------------------------------------------------
 # Ejecucion contra la API
 # ---------------------------------------------------------------------------
-def evaluar_fila(fila, top_k, temperatura, api_url, repeticion=1):
+def evaluar_fila(fila, top_k, temperatura, api_url, repeticion=1, recuperacion=None):
     import requests
 
     base = {
@@ -176,7 +176,8 @@ def evaluar_fila(fila, top_k, temperatura, api_url, repeticion=1):
     try:
         respuesta = requests.post(
             api_url,
-            json={"pregunta": fila["pregunta"], "top_k": top_k, "temperatura": temperatura},
+            json={"pregunta": fila["pregunta"], "top_k": top_k, "temperatura": temperatura,
+                  "recuperacion": recuperacion},
             timeout=360,
         )
         respuesta.raise_for_status()
@@ -192,6 +193,7 @@ def evaluar_fila(fila, top_k, temperatura, api_url, repeticion=1):
     return {
         **base,
         "modelo": datos.get("modelo"),
+        "recuperacion": datos.get("recuperacion"),
         "generada": datos["respuesta"],
         "fuentes": fuentes,
         "rango_fuente": rango,
@@ -214,12 +216,15 @@ def registrar_mlflow(args, resultados, resumen, ruta_salida):
     mlflow.set_tracking_uri(args.mlflow_uri)
     mlflow.set_experiment(EXPERIMENTO_MLFLOW)
     modelo = next((r.get("modelo") for r in resultados if r.get("modelo")), "desconocido")
+    recuperacion = next((r.get("recuperacion") for r in resultados if r.get("recuperacion")),
+                        args.recuperacion or "desconocido")
     with mlflow.start_run(run_name=args.etiqueta or None):
         mlflow.log_params({
             "modelo": modelo,
             "top_k": args.top_k,
             "temperatura": args.temperatura,
             "chunker": chunker_indice(),
+            "recuperacion": recuperacion,
             "corpus_commit": commit_corpus(),
             "conjunto": Path(args.csv).name,
             "repeticiones": args.repeticiones,
@@ -262,6 +267,8 @@ def construir_parser():
                         help="Veces que se repite cada pregunta (experimento de temperatura)")
     parser.add_argument("--ids", help="Solo estas preguntas, p. ej. 1,3,15")
     parser.add_argument("--tipos", help="Solo estos tipos, p. ej. pais,kpi")
+    parser.add_argument("--recuperacion", choices=("vector", "pais", "hibrida"),
+                        help="Modo de recuperacion (por defecto, el del servicio: RECUPERACION)")
     parser.add_argument("--api-url", default=API_URL)
     parser.add_argument("--mlflow", action="store_true", help="Registrar la corrida en MLflow")
     parser.add_argument("--mlflow-uri", default="http://localhost:5000")
@@ -283,7 +290,8 @@ def main(argv=None):
     resultados = []
     for repeticion in range(1, args.repeticiones + 1):
         for fila in filas:
-            resultado = evaluar_fila(fila, args.top_k, args.temperatura, args.api_url, repeticion)
+            resultado = evaluar_fila(fila, args.top_k, args.temperatura, args.api_url, repeticion,
+                                     args.recuperacion)
             resultados.append(resultado)
             estado = "ERROR" if resultado["error"] else (
                 f"terminos={resultado['acierto_terminos']} rango={resultado['rango_fuente']}")
@@ -296,6 +304,7 @@ def main(argv=None):
     ruta_salida.write_text(json.dumps({
         "parametros": {"csv": args.csv, "top_k": args.top_k, "temperatura": args.temperatura,
                        "repeticiones": args.repeticiones, "chunker": chunker_indice(),
+                       "recuperacion": args.recuperacion,
                        "corpus_commit": commit_corpus()},
         "resumen": resumen,
         "resultados": resultados,

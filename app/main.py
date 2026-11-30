@@ -10,6 +10,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
 
+from anotaciones import anotar_respuesta
 from rag import indexar_documentos, recuperar_documentos
 from metricas import (
     CONSULTAS,
@@ -22,7 +23,10 @@ from metricas import (
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 MLFLOW_URL = os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000")
-MODELO = "qwen2.5:1.5b"
+# Modelo y ventana de contexto configurables: en un equipo con GPU se usa
+# docker-compose.gpu.yml (por defecto qwen2.5:7b). Sin GPU sigue el 1.5b.
+MODELO = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b")
+NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "4096"))
 
 # Frases aprobadas por el Product Owner el 23/11/2026
 # (docs/03_Respuesta_Product_Owner_Aprobaciones.md, D3 y D5). evaluacion.py
@@ -31,14 +35,9 @@ FRASE_ABSTENCION = "No existe información suficiente en los documentos."
 FRASE_PAIS_FUERA = (
     "El país consultado no se encuentra incluido en el dataset utilizado por este asistente."
 )
-NOTA_DATOS = (
-    "Los datos utilizados corresponden a información de laboratorio y no poseen "
-    "unidad de medida ni año documentado."
-)
-
 # Prompt corto a proposito: con qwen2.5:1.5b, agregar reglas (lista de paises,
 # nota D3, promedios D6) empeoro la evaluacion (run prompt_d7 en MLflow).
-# La nota D3 se agrega en codigo (anotar_respuesta), no se le pide al modelo.
+# Las notas D3 y D6 se agregan en codigo (anotaciones.py), no se le piden al modelo.
 INSTRUCCIONES = f"""
 Eres un asistente de datos verdes: respondes preguntas sobre consumo de
 energía, participación renovable y estado ambiental de 20 países.
@@ -55,15 +54,6 @@ Reglas:
    con un decimal).
 6. Responde siempre en español, de forma breve y clara.
 """
-
-
-def anotar_respuesta(texto):
-    """D3: toda respuesta con cifras termina con la nota aprobada. Se hace en
-    codigo porque el modelo pequeno no la agrega de forma fiable."""
-    texto = (texto or "").strip()
-    if any(c.isdigit() for c in texto) and NOTA_DATOS not in texto:
-        return f"{texto}\n\n{NOTA_DATOS}"
-    return texto
 
 
 mlflow.set_tracking_uri(MLFLOW_URL)
@@ -97,6 +87,8 @@ class Pregunta(BaseModel):
     pregunta: str = Field(min_length=1)
     top_k: int = Field(default=3, ge=1, le=10)
     temperatura: float = Field(default=0.2, ge=0, le=2)
+    # vector, pais o hibrida (recuperacion.py). Sin valor: variable RECUPERACION.
+    recuperacion: str | None = None
 
 
 @app.get("/")
@@ -145,7 +137,7 @@ RESPUESTA:
             "system": instrucciones,
             "prompt": prompt,
             "stream": False,
-            "options": {"temperature": temperatura}
+            "options": {"temperature": temperatura, "num_ctx": NUM_CTX}
         },
         timeout=300
     )
@@ -153,7 +145,9 @@ RESPUESTA:
     datos = respuesta.json()
 
     return {
-        "respuesta": anotar_respuesta(datos["response"]),
+        "respuesta": anotar_respuesta(
+            datos["response"], [item["fuente"] for item in fragmentos]
+        ),
         "tokens_entrada": datos.get("prompt_eval_count", 0),
         "tokens_salida": datos.get("eval_count", 0),
         "duracion_ollama": datos.get("total_duration", 0) / 1e9,
@@ -165,7 +159,8 @@ RESPUESTA:
 def ejecutar_rag(datos: Pregunta):
     recuperacion = recuperar_documentos(
         pregunta=datos.pregunta,
-        top_k=datos.top_k
+        top_k=datos.top_k,
+        recuperacion=datos.recuperacion
     )
     fragmentos = recuperacion["fragmentos"]
 
@@ -186,6 +181,7 @@ def ejecutar_rag(datos: Pregunta):
         "pregunta": datos.pregunta,
         "respuesta": respuesta["respuesta"],
         "top_k": datos.top_k,
+        "recuperacion": recuperacion["recuperacion"],
         "temperatura": datos.temperatura,
         "modelo": MODELO,
         "tokens_entrada": respuesta["tokens_entrada"],

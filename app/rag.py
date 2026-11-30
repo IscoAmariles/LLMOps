@@ -8,6 +8,8 @@ import requests
 import mlflow
 
 from fragmentacion import CHUNKERS, dividir_texto, fragmentar  # noqa: F401
+from paises import cargar_alias
+from recuperacion import ordenar
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 MODELO_EMBEDDING = "nomic-embed-text"
@@ -17,6 +19,13 @@ RUTA_INDICE = Path("/datos/indice.json")
 # evaluacion.py lo lee para registrar el chunker como parametro en MLflow.
 RUTA_META_INDICE = Path("/datos/indice_meta.json")
 CHUNKER_POR_DEFECTO = os.getenv("CHUNKER", "caracteres")
+# Modo de recuperacion (recuperacion.py): vector, pais o hibrida.
+RECUPERACION_POR_DEFECTO = os.getenv("RECUPERACION", "vector")
+RUTA_ALIAS = Path("/datos/alias_paises.csv")
+
+
+def _alias():
+    return cargar_alias(RUTA_ALIAS) if RUTA_ALIAS.exists() else {}
 
 
 # 1. Leer archivos TXT
@@ -95,8 +104,9 @@ def similitud_coseno(vector_a, vector_b):
 
 # 6. Recuperar los top_k fragmentos
 @mlflow.trace(name="recuperar_documentos")
-def recuperar_documentos(pregunta, top_k=3):
+def recuperar_documentos(pregunta, top_k=3, recuperacion=None):
     inicio = time.perf_counter()
+    modo = recuperacion or RECUPERACION_POR_DEFECTO
 
     if not RUTA_INDICE.exists():
         raise FileNotFoundError("Primero debes indexar los documentos")
@@ -117,8 +127,9 @@ def recuperar_documentos(pregunta, top_k=3):
             )
         })
 
-    resultados.sort(key=lambda x: x["similitud"], reverse=True)
+    resultados = ordenar(pregunta, resultados, modo, _alias())
     return {
         "fragmentos": resultados[:top_k],
+        "recuperacion": modo,
         "tiempo_recuperacion": time.perf_counter() - inicio
     }
