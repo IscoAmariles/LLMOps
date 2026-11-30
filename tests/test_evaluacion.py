@@ -95,6 +95,18 @@ def test_commit_corpus_y_chunker(tmp_path):
     assert ev.chunker_indice(meta) == "parrafos"
 
 
+def test_commit_corpus_formato_procedencia_pr5(tmp_path):
+    """Formato de PROCEDENCIA.md tras el PR #5: la fila D4 menciona otro commit
+    dentro de la celda y la fila del commit copiado cambia de nombre."""
+    procedencia = tmp_path / "P.md"
+    procedencia.write_text(
+        "| Fuente oficial (D4) | Rama `feat/x`, commit `684fba9829b4ec96` (2026-11-23) |\n"
+        "| Commit desde el que se copió | `aa4c813818344b8c` (merge del PR #1) |\n",
+        encoding="utf-8",
+    )
+    assert ev.commit_corpus(procedencia) == "aa4c813"
+
+
 def test_parser_valores_por_defecto():
     args = ev.construir_parser().parse_args([])
     assert args.top_k == 3 and args.temperatura == 0.2 and not args.mlflow

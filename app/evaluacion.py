@@ -143,7 +143,8 @@ def commit_corpus(ruta=RUTA_PROCEDENCIA):
         texto = Path(ruta).read_text(encoding="utf-8")
     except OSError:
         return "desconocido"
-    coincidencia = re.search(r"\|\s*Commit\s*\|\s*`([0-9a-f]{7,40})`", texto)
+    # La celda puede ser «Commit» o «Commit desde el que se copió» (PR #5).
+    coincidencia = re.search(r"\|\s*Commit[^|]*\|\s*`([0-9a-f]{7,40})`", texto)
     return coincidencia.group(1)[:7] if coincidencia else "desconocido"
 
 
