@@ -36,7 +36,7 @@ Convertir la capa Gold del ETL Green Data en un snapshot validado con procedenci
 
 ## 4. Hallazgos sobre el dato
 
-1. **La advertencia sobre `main` del ETL ya no aplica.** Los planes dicen que `main` es una versión antigua (5 países). El 2026-11-23 el PR #1 del ETL integró `feat/airflow-medallion-alignment` en `main`; hoy ambos tienen exactamente los mismos archivos.
+1. **La advertencia sobre `main` del ETL ya no aplica.** Los planes dicen que `main` es una versión antigua (5 países). El 2026-11-23 el PR #1 del ETL integró `feat/airflow-medallion-alignment` en `main`: el merge `aa4c813` tiene exactamente los mismos archivos que `684fba9`. *(Precisión del 2026-11-29: la igualdad es con `aa4c813`; el `main` del ETL siguió avanzando, p. ej. `b6148e5`, sin cambiar los dos CSV. Ver la bitácora 04.)*
 2. **El repo del ETL tiene otro nombre.** En GitHub es `AndreLopezRendon/Laboratorio-Apache-Airflow-`, no `Laboratorio-MLOps-green-data-etl` como dicen los planes.
 3. **Distribución confirmada:** 6 Green, 5 Moderate y 9 Critical. China está exactamente en 0.10 y cuenta como Moderate.
 4. **Un solo empate real:** Argentina y Brasil, ambos con 0.09. Australia y Francia (13.8 %) y Japón y México (7.1 %) coinciden solo al redondear; el ranking los ordena por el valor exacto y lo dice en el texto.

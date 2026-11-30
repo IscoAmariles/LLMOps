@@ -162,8 +162,13 @@ def leer_kpis(ruta):
     columnas, filas = leer_csv(ruta)
     if len(filas) == 1 and len(columnas) > 2:
         return [(c, float(filas[0][c])) for c in columnas]
+    if len(columnas) < 2:
+        raise AssertionError(f"{ruta}: se esperaban al menos 2 columnas")
     col_nombre, col_valor = columnas[0], columnas[1]
-    return [(f[col_nombre].strip(), float(f[col_valor])) for f in filas]
+    kpis = [(f[col_nombre].strip(), float(f[col_valor])) for f in filas]
+    if not kpis:
+        raise AssertionError(f"{ruta} no tiene KPIs: kpis.txt saldria vacio")
+    return kpis
 
 
 def cruzar_alias(paises, alias):
@@ -379,11 +384,14 @@ def doc_metodologia():
         "razón entre consumo y renovable. En versiones antiguas del ETL esta "
         "columna se llamaba Emission_Efficiency.",
         "Metodología: estado ambiental (Environmental_Status).\n"
-        f"Green (verde) si Renewable_Share ≥ {UMBRAL_GREEN:.2f}; Moderate "
-        f"(moderado) si ≥ {UMBRAL_MODERATE:.2f} y < {UMBRAL_GREEN:.2f}; "
-        f"Critical (crítico) si < {UMBRAL_MODERATE:.2f}; Unknown "
-        "(desconocido) si no hay dato. Un valor justo en el umbral cuenta en "
-        "el estado superior (exactamente 0.10 es Moderate).",
+        f"Green (verde) si Renewable_Share ≥ {UMBRAL_GREEN:.2f} "
+        f"({UMBRAL_GREEN * 100:.0f} %); Moderate (moderado) si ≥ "
+        f"{UMBRAL_MODERATE:.2f} ({UMBRAL_MODERATE * 100:.0f} %) y < "
+        f"{UMBRAL_GREEN:.2f} ({UMBRAL_GREEN * 100:.0f} %); Critical (crítico) "
+        f"si < {UMBRAL_MODERATE:.2f} ({UMBRAL_MODERATE * 100:.0f} %). Unknown "
+        "(desconocido) se reserva para cuando no hay dato y no aparece en este "
+        "dataset. Un valor justo en el umbral cuenta en el estado superior "
+        "(exactamente 0.10 es Moderate).",
         "Metodología: aclaraciones.\n"
         "Los umbrales 0.30 y 0.10 son una regla de este laboratorio, no un "
         "estándar internacional. Los resúmenes por región y por nivel de "
@@ -490,6 +498,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     paises = leer_gold(args.fuente / "gold_final.csv")
+    if not paises:
+        raise AssertionError("gold_final.csv no tiene filas")
     cruzar_alias(paises, leer_alias(args.alias))
     kpis = leer_kpis(args.fuente / "kpis.csv")
     documentos = generar(paises, kpis)
@@ -498,11 +508,21 @@ def main(argv=None):
 
     print(f"{len(documentos)} documentos generados en {args.salida}/ "
           f"({len(cambiados)} con cambios)")
+
+    # Fichas huerfanas: un pais que salio del Gold dejaria su ficha vieja en
+    # la carpeta que se indexa, contradiciendo a kpis.txt y limitaciones.txt.
+    huerfanas = sorted(p for p in args.salida.glob("pais_*.txt")
+                       if p.name not in documentos)
+    for ruta in huerfanas:
+        ruta.unlink()
+        print(f"Eliminada ficha huerfana: {ruta.name} (el pais ya no esta en el Gold)")
+
     otros = sorted(p.name for p in args.salida.glob("*.txt")
                    if p.name not in documentos)
     if otros:
-        print("Aviso: hay otros .txt en la carpeta que tambien se indexarian: "
-              + ", ".join(otros))
+        print("ERROR: hay otros .txt en la carpeta que tambien se indexarian: "
+              + ", ".join(otros) + ". Muevelos a una subcarpeta o borralos.")
+        return 1
     return 0
 
 

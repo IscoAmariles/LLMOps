@@ -52,3 +52,28 @@ def test_cobertura_del_banco(tmp_path):
              ["3", "kpi", "¿Cuántos países hay?", "H2", "alta"]]
     errores = preparar(tmp_path, [FILA_OK], banco)
     assert errores == ["banco id 3: sin fila en el conjunto de evaluacion"]
+
+
+def test_solo_cabecera_falla(tmp_path):
+    errores = preparar(tmp_path, [])
+    assert errores and "solo cabecera" in errores[0]
+
+
+def test_archivo_inexistente_da_mensaje_claro(tmp_path):
+    errores = ve.validar(tmp_path / "no_existe.csv", tmp_path)
+    assert errores == [f"no existe el conjunto de evaluacion {tmp_path / 'no_existe.csv'}"]
+
+
+def test_numero_no_coincide_dentro_de_otro(tmp_path):
+    # "0.9" esta dentro de "90.9" como subcadena, pero no es el mismo numero
+    fila = FILA_OK[:4] + ["0.9"] + FILA_OK[5:]
+    errores = preparar(tmp_path, [fila])
+    assert any("'0.9'" in e for e in errores)
+
+
+def test_contiene_termino():
+    assert ve.contiene_termino("Participación: 29.0 %", "9.0") is False
+    assert ve.contiene_termino("Participación: 9.0 %", "9.0") is True
+    assert ve.contiene_termino("Uruguay: 75.0 %", "75") is True
+    assert ve.contiene_termino("Consumo: 1200.", "200") is False
+    assert ve.contiene_termino("Estado: Moderate", "moder") is True

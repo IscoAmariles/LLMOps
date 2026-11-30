@@ -160,3 +160,28 @@ def test_limitaciones_lista_los_paises_del_gold(repo, args_generador):
     texto = generar(repo, args_generador)["limitaciones.txt"]
     assert ("Solo hay 7 países: Argentina, Brasil, China, Egipto, Japón, "
             "México y Noruega.") in texto
+
+
+def test_falla_con_kpis_vacio(repo, args_generador):
+    escribir_csv(repo / "datos" / "fuente" / "kpis.csv", ["KPI", "Value"], [])
+    with pytest.raises(AssertionError, match="no tiene KPIs"):
+        gen.main(args_generador)
+
+
+def test_elimina_fichas_huerfanas(repo, args_generador):
+    generar(repo, args_generador)
+    vieja = repo / "documentos" / "pais_ITA.txt"
+    vieja.write_text("Ficha de país: Italia.\n", encoding="utf-8")
+    assert gen.main(args_generador) == 0
+    assert not vieja.exists()
+
+
+def test_otros_txt_en_la_carpeta_terminan_con_error(repo, args_generador):
+    generar(repo, args_generador)
+    (repo / "documentos" / "notas.txt").write_text("borrador\n", encoding="utf-8")
+    assert gen.main(args_generador) == 1
+
+
+def test_metodologia_dice_los_umbrales_en_porcentaje(repo, args_generador):
+    texto = generar(repo, args_generador)["metodologia.txt"]
+    assert "≥ 0.10 (10 %) y < 0.30 (30 %)" in texto

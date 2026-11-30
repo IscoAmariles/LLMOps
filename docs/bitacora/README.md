@@ -8,4 +8,5 @@ Registro cronológico de los planes, decisiones y reportes de ejecución del lab
 |---|---|---|---|---|---|
 | 01 | 2026-11-24 | [Reporte del Data Engineer: snapshot Gold y corpus de datos verdes (MJGG)](2026-11-24_01_reporte-data-engineer-corpus-green_MJGG.md) | Data Engineer | Reporte | PR #2 fusionado; sin aceptación del Product Owner |
 | 02 | 2026-11-25 | [Nota de traspaso para el agente del Product Owner (FA)](2026-11-25_02_nota-agente-product-owner_FA.md) | Scrum Master | Traspaso | Vigente |
+| 04 | 2026-11-29 | [Ajustes de la revisión del PR #2, evaluación y recuperación (MJGG)](2026-11-29_04_ajustes-revision-data-engineer_MJGG.md) | Data Engineer | Reporte | En revisión |
 | 03 | 2026-11-26 | [Reporte del LLM Engineer: evaluación del RAG de datos verdes (JH)](2026-11-26_03_reporte-llm-engineer_JH.md) | LLM Engineer | Reporte | PR #4 abierto; sin aceptación del Product Owner |
