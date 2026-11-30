@@ -26,18 +26,20 @@ El resultado no es solo "que responda", sino poder **demostrar con evidencia** c
 
 ### 2.2 Seguimiento de bloqueos y entregas
 
-Estado al **2026-11-25**. Es una foto de esa fecha: actualízala cuando algo cambie.
+Estado al **2026-11-29**. Es una foto de esa fecha: actualízala cuando algo cambie.
 
 | Entrega | Responsable | Estado | Bloqueo o siguiente paso |
 |---|---|---|---|
-| Planes por rol | Equipo | Fusionados (PR #1) | Tienen datos desactualizados sobre el repo ETL (ver [nota](bitacora/2026-11-25_02_nota-agente-product-owner_FA.md)) |
-| Snapshot, controles, alias y corpus | Data Engineer | Fusionado (PR #2), sin aceptación del Product Owner | Quedan ajustes de la revisión, comentados en el PR #2 |
-| Banco de preguntas | Product Owner | Borrador | Aprobación del Product Owner |
-| Conjunto de evaluación | Data Engineer | Propuesta | Revisión del Data Engineer y ejecución de `validar_evaluacion.py` |
-| Alcance | Product Owner | Borrador ([alcance.md](alcance.md)) | Aprobación del Product Owner |
-| Decisiones D1–D7 | Product Owner | Sin decidir ([propuesta](propuesta-decisiones.md)) | Decisión y registro en la sección 7 |
-| Prompt, `evaluacion.py` y chunker | LLM Engineer | Pendiente | La línea base necesita el conjunto de evaluación y estos cambios |
-| Prueba de aceptación, demo y cierre | Product Owner | Pendiente | Necesita el asistente funcionando y la línea base |
+| Planes por rol | Equipo | Fusionados (PR #1) | Tienen datos desactualizados sobre el repo ETL (ver [nota](bitacora/2026-11-25_02_nota-agente-product-owner_FA.md)) y el paso «commit inicial» de `plan-llm-engineer.md`, que ya no aplica |
+| Snapshot, controles, alias y corpus | Data Engineer | Aceptado por el Product Owner (23/11/2026). Fusionado (PR #2), con las observaciones menores cerradas en el PR #5 | — |
+| Banco de preguntas | Product Owner | Aprobado (23/11/2026) | — |
+| Conjunto de evaluación | Data Engineer | Fusionado (PR #3 y PR #5) | — |
+| Alcance | Product Owner | Aprobado (23/11/2026) | — |
+| Decisiones D1–D7 | Product Owner | Aprobadas el 23/11/2026 ([03_Respuesta_Product_Owner_Aprobaciones.md](03_Respuesta_Product_Owner_Aprobaciones.md)) | Confirmar si `04_Respuesta_Product_Owner_Aprobaciones.md` es un duplicado del 03 |
+| Prompt, `evaluacion.py` y chunker | LLM Engineer | Fusionado (PR #4) | — |
+| Iteración 2: GPU y recuperación | Apoyo de cierre | PR #6 abierto ([bitácora 05](bitacora/2026-11-29_05_cierre-iteracion-2_FA.md)) | Revisión y fusión |
+| Evidencias, revisión manual y capturas | Apoyo de cierre | PR de evidencias abierto | Validación de la revisión manual por el Product Owner |
+| Aceptación de riesgos y cierre | Product Owner y docente | Borrador ([aceptacion-riesgos.md](aceptacion-riesgos.md)) | Firma del docente (cliente del ejercicio). D7 no se cumple en precisión, recuperación ni alucinaciones |
 
 ## 3. Contexto del dataset
 
