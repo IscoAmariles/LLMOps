@@ -14,7 +14,7 @@ Las decisiones D1–D7 quedaron aprobadas por el PO el 23/11/2026 ([03_Respuesta
 - [x] 4. Consulta con fragmentos recuperados (ver *Prueba de humo*).
 - [x] 5. Trazas en MLflow (`Laboratorio_RAG_Ollama`): 197 trazas `pipeline_rag` → `recuperar_documentos` + `generar_respuesta_llm`.
 - [x] 6. PromQL de tokens, latencia y similitud (las del README) devuelven datos.
-- [x] 7. Dashboard `Monitoreo LLMOps: Ollama y RAG` provisionado; los 8 paneles muestran datos. *Capturas pendientes:* la sesión no tenía navegador; se toman a mano y se guardan en `docs/img/`.
+- [x] 7. Dashboard `Monitoreo LLMOps: Ollama y RAG` provisionado; los 8 paneles muestran datos. Capturas tomadas en la iteración 2 (29/11/2026): [`docs/img/grafana-dashboard.png`](img/grafana-dashboard.png) y [`docs/img/mlflow-traza-mas-lenta.png`](img/mlflow-traza-mas-lenta.png).
 - [x] 8. Comparación de `top_k` = 1, 3 y 5 (experimento A).
 - [x] 9. Temperatura (B), preguntas sin evidencia (C), rendimiento (D) y fragmentación (E).
 - [x] 10. Conclusiones.
@@ -184,7 +184,7 @@ El run `prompt_d7_v2_INVALIDA_api_caida` de MLflow es un intento fallido (error 
 | Alucinaciones verificadas | 0 | ~10 respuestas con cifras o países incorrectos | No |
 | Registro en MLflow | 100 % | 100 % (trazas de todas las consultas y un run por corrida) | Sí |
 | Métricas Prometheus | 100 % | 100 % (6 métricas, target UP) | Sí |
-| Dashboard Grafana operativo | 100 % | 8/8 paneles con datos | Sí (capturas pendientes) |
+| Dashboard Grafana operativo | 100 % | 8/8 paneles con datos | Sí (capturas en `docs/img/`, iteración 2) |
 
 ## Conclusiones
 
@@ -201,3 +201,111 @@ El run `prompt_d7_v2_INVALIDA_api_caida` de MLflow es un intento fallido (error 
 - **Corpus (DE):** revisar si `glosario.txt` y `metodologia.txt` deben repetir tanto los términos de las preguntas, o separarlos del índice principal.
 - **Modelo:** repetir la línea base con un modelo mayor en un equipo con ≥ 16 GB (experimento F pendiente).
 - **Metas (PO):** las metas D7 aprobadas están lejos de lo medido; conviene revisarlas con estos resultados a la vista o aceptar que exigen otro modelo u otra recuperación.
+
+## Iteración 2: GPU y recuperación (29/11/2026)
+
+Trabajo de cierre realizado en apoyo al equipo. Aplica los «siguientes pasos propuestos» de arriba (recuperación y experimento F) en un equipo con GPU. El código está en el PR #6 y el detalle de la sesión en la [bitácora 05](bitacora/2026-11-29_05_cierre-iteracion-2_FA.md).
+
+**Equipo:** Windows 11, i7-12650HX, 16 GB de RAM (7,6 GB para WSL), RTX 4050 Laptop con 6 GB de VRAM, `docker-compose.gpu.yml`.
+
+**Configuración común:** corpus y conjunto de 30 preguntas sin cambios, chunker `caracteres`, `top_k=3` y temperatura 0 (recomendación del experimento B). Cada corrida es un run de `Evaluacion_RAG_Green` cuyo nombre termina en `_final`. Los runs de ese experimento sin ese sufijo son intentos interrumpidos y no cuentan.
+
+Se probaron tres modos de recuperación (`app/recuperacion.py`):
+- `vector`: el de la línea base.
+- `pais`: igual que `vector`, pero si la pregunta nombra un país, su ficha pasa al primer lugar.
+- `hibrida`: `pais` más un puntaje léxico BM25.
+
+### Corridas
+
+| Corrida | Modelo | Recuperación | Acierto de términos | hit@1 | hit@3 | Abstención (6) | Negativas indebidas | p95 | Uso de GPU |
+|---|---|---|---|---|---|---|---|---|---|
+| R0 | qwen2.5:1.5b | vector | 0,500 | 0,542 | 0,625 | 4 | 2 | 3,0 s | 100 % |
+| R1 | qwen2.5:1.5b | hibrida | 0,667 | 0,750 | 0,875 | 3 | 0 | 3,7 s | 100 % |
+| R2 | qwen2.5:3b | vector | 0,567 | 0,542 | 0,625 | 6 | 5 | 3,1 s | 100 % |
+| R4 | qwen2.5:3b | hibrida | 0,633 | 0,750 | 0,875 | 6 | 1 | 2,8 s | 100 % |
+| R3 | qwen2.5:7b | vector | 0,600 | 0,542 | 0,625 | 6 | 8 | 6,9 s | 84 % |
+| **R5** | **qwen2.5:7b** | **hibrida** | **0,800** | **0,750** | **0,875** | **6** | **0** | **6,6 s** | 84 % |
+| R7 | qwen3:8b | vector | 0,633 | 0,542 | 0,625 | 6 | 5 | 10,4 s | 73 % |
+| R6 | qwen3:8b | hibrida | 0,767 | 0,750 | 0,875 | 6 | 0 | 10,9 s | 73 % |
+| R8a | qwen2.5:7b | hibrida, chunker `parrafos` | 0,700 | 0,625 | 0,708 | 6 | 5 | 5,7 s | 84 % |
+| R8b | qwen2.5:7b | hibrida, `top_k=5` | 0,800 | 0,750 | 0,875 | 6 | 0 | 6,2 s | 84 % |
+
+- Los porcentajes de «Uso de GPU» salen de `ollama ps`. Con 4096 de contexto, el 7b deja un 16 % en CPU y el `qwen3:8b` un 27 %.
+- R6 y R7 se agregaron con aprobación del Product Owner durante la sesión. `qwen3:8b` necesita `OLLAMA_THINK=false` para no escribir el bloque `<think>`.
+- R8 es el último ajuste acordado antes del cierre. Las dos variantes de R8 no mejoran a R5: R8a empeora y R8b empata con un 30 % más de tokens de entrada.
+
+![Comparación de las corridas en MLflow](img/mlflow-comparacion-corridas.png)
+
+### Conclusiones de la iteración 2
+
+1. **La recuperación es lo que más mejora el sistema.** Con cualquier modelo, la híbrida sube hit@3 de 0,625 a 0,875 y deja en cero las negativas indebidas. Las 10 preguntas de país recuperan su ficha en primer lugar, incluida la de «EE. UU.».
+2. **El modelo mayor ayuda solo si recibe el contexto correcto.** Con recuperación vector, el 7b no mejora en recuperación y se niega a responder en 8 preguntas que sí tenían respuesta.
+3. **La GPU acelera, pero no mejora la calidad por sí sola.** R0 repite la línea base en CPU (0,500 y 0,625), aunque responde en ~3 s en caliente frente a los ~4 s de la línea base.
+4. **`qwen3:8b` no compensa en 6 GB de VRAM:** acierta menos que el 7b (0,767 frente a 0,800) y tarda casi el doble.
+5. **Configuración final: R5** (`qwen2.5:7b` con recuperación híbrida). Una corrida posterior sin MLflow, hecha para generar tráfico en Grafana, repitió los mismos valores (0,800 y 0,875).
+
+### Revisión manual de R5 (rúbrica del PO)
+
+Calificación de cada una de las 30 respuestas frente a `documentos/`. **Pendiente de validación del PO.**
+
+| id | tipo | Veredicto | Comentario |
+|---|---|---|---|
+| 1–10 | pais | Correctas (10) | En la 8 la cita del archivo dice «URY.txt». En la 6 no menciona que China está justo en el umbral |
+| 11 | kpi | Correcta | «6»: valor correcto pero escueto (la marca automática la daba por fallida) |
+| 12 | kpi | Correcta | 568.75, con nota D6 |
+| 13 | kpi | Inventada (leve) | 69.7 es correcto, pero agrega «%»: afirma una unidad que no existe (D3) |
+| 14 | kpi | Inventada | Responde 3 (dato regional) en lugar de 9. No se recuperó `kpis.txt` |
+| 15 | ranking | Correcta | Noruega, 90.9 % |
+| 16 | ranking | Inventada | Francia y Australia (13.8 %) en lugar de Estados Unidos (1.7 %). No llegó el tramo 16–20 del ranking |
+| 17 | ranking | Inventada | España o Australia en lugar de China (3000). No se recuperó `kpis.txt` |
+| 18 | ranking | Incompleta | Los tres países correctos, pero en orden equivocado y con la fuente mal citada |
+| 19 | comparacion | Correcta | 35.4 %, con nota D6 |
+| 20 | comparacion | Correcta | 3; cita fichas en vez del resumen |
+| 21 | comparacion | Correcta | High income, 29.7 % |
+| 22 | comparacion | Inventada | América Latina 26.3 % en lugar de África subsahariana 37.5 %, aunque el dato estaba en el contexto |
+| 23–24 | explicacion | Correctas (2) | La 23 cita el resumen en lugar de `metodologia.txt` |
+| 25 | abstencion | Correcta (observación) | Se abstiene, pero con la frase general en lugar de la frase D5 de país fuera del dataset |
+| 26–30 | abstencion | Correctas (5) | Frase D5 exacta |
+
+Causas de las 5 inventadas:
+- **Recuperación (3):** preguntas 14, 16 y 17.
+- **Razonamiento del modelo con el dato en el contexto (1):** pregunta 22.
+- **Unidad agregada (1):** pregunta 13.
+
+R8b se calificó con la misma rúbrica y da el mismo total (24/30 y 5 inventadas): arregla la 22 y la 25, pero rompe la 20.
+
+### Metas D7 con la configuración final (R5)
+
+| Métrica | Objetivo | Línea base (iteración 1) | R5 (iteración 2) | ¿Se cumple? |
+|---|---|---|---|---|
+| Precisión de respuestas | ≥ 85 % | 50 % | **80 %** (24/30) | No |
+| Recuperación correcta de fuentes | ≥ 90 % | 65 % | **87,5 %** (21/24) | No |
+| Abstenciones correctas | 100 % | 67 % | **100 %** (6/6) | Sí |
+| Alucinaciones verificadas | 0 | ~10 | **5** | No |
+| Registro en MLflow | 100 % | 100 % | 100 % | Sí |
+| Métricas Prometheus | 100 % | 100 % | 100 % | Sí |
+| Dashboard Grafana operativo | 100 % | 100 % | 100 % | Sí |
+
+Por tipo de pregunta (metas provisionales del PO, paso 6):
+
+| Tipo | Correctas | Meta provisional |
+|---|---|---|
+| `pais` | 10/10 | ≥ 90 % ✅ |
+| `explicacion` | 2/2 | ≥ 80 % ✅ |
+| `abstencion` | 6/6 | ≥ 90 % ✅ |
+| `kpi`, `ranking` y `comparacion` | 6/12 | ≥ 70 % ❌ |
+
+Las metas que no se cumplen se recogen como riesgos aceptados en [`docs/aceptacion-riesgos.md`](aceptacion-riesgos.md), pendiente de firma del docente.
+
+### Observabilidad
+
+![Dashboard de Grafana durante la corrida con la configuración final](img/grafana-dashboard.png)
+
+- Las 30 consultas de la última corrida aparecen sin errores.
+- El pico de latencia de las 21:43 es la carga en frío del 7b durante el calentamiento de R8: 75 s, de los cuales el 98 % se fue en generación.
+
+**Consulta más lenta con el modelo ya cargado:** «¿Qué país tiene la menor participación renovable?», con 8,16 s.
+- 36 ms en `recuperar_documentos` y 8,13 s en `generar_respuesta_llm`: el tiempo se va en generar.
+- Es además una de las respuestas inventadas (pregunta 16). La traza permite ver qué fragmentos le llegaron al modelo.
+
+![Traza de la consulta más lenta en MLflow](img/mlflow-traza-mas-lenta.png)
