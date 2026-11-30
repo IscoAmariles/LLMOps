@@ -1,0 +1,40 @@
+# Ajustes para un equipo con GPU NVIDIA. Se suma al compose base:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+#
+# El docker-compose.yml base no cambia: sigue sirviendo en equipos sin GPU
+# (8 GB de RAM, qwen2.5:1.5b en CPU). Probado para una RTX 4050 Laptop
+# (6 GB de VRAM): qwen2.5:7b en q4 (~4,7 GB) y nomic-embed-text (~0,3 GB)
+# caben juntos con un contexto de 4096 tokens.
+#
+# Requisitos: Docker Desktop con backend WSL2 y driver NVIDIA reciente en
+# Windows (no hace falta instalar CUDA dentro de WSL).
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    environment:
+      # Una consulta a la vez: con 6 GB de VRAM no hay sitio para dos contextos.
+      OLLAMA_NUM_PARALLEL: "1"
+      # El LLM y el modelo de embeddings quedan cargados a la vez.
+      OLLAMA_MAX_LOADED_MODELS: "2"
+      # Evita la carga en frío entre consultas (experimento D: ~3 min en CPU).
+      OLLAMA_KEEP_ALIVE: "30m"
+      # Menos VRAM por contexto.
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: "q8_0"
+
+  api:
+    environment:
+      # Se cambia sin tocar el código, p. ej. en PowerShell:
+      #   $env:OLLAMA_MODEL = "qwen2.5:3b"; docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d api
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
+      OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-4096}
+      # vector, pais o hibrida (app/recuperacion.py).
+      RECUPERACION: ${RECUPERACION:-vector}

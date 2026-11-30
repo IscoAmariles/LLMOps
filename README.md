@@ -34,12 +34,16 @@ Todos los puertos se publican solo en `127.0.0.1`.
 ```
 .
 ├── docker-compose.yml
+├── docker-compose.gpu.yml # opcional: Ollama en GPU NVIDIA y modelo mayor
 ├── app/
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   ├── main.py           # API FastAPI + trazas MLflow + /metrics
 │   ├── rag.py            # lectura, embeddings, similitud coseno, top_k
 │   ├── fragmentacion.py  # chunkers: caracteres (original) y parrafos
+│   ├── paises.py         # detecta los países nombrados en la pregunta (alias_paises.csv)
+│   ├── recuperacion.py   # modos de recuperación: vector, pais e hibrida (BM25 + coseno)
+│   ├── anotaciones.py    # notas aprobadas D3 (datos de laboratorio) y D6 (promedio simple)
 │   ├── metricas.py       # Counters e Histograms de Prometheus
 │   └── evaluacion.py     # evaluación parametrizada: chequeos, hit@k, MLflow
 ├── documentos/           # 27 documentos de datos verdes (20 fichas + 7 de apoyo); ejemplo_tecnofabrica/ no se indexa
@@ -90,6 +94,43 @@ curl -s -X POST http://localhost:8000/preguntar \
 ```
 
 El chunker por defecto se cambia con la variable de entorno `CHUNKER` del servicio `api` (`caracteres` o `parrafos`). Cada indexación escribe `datos/indice_meta.json` con el chunker y los fragmentos por archivo.
+
+**Modo de recuperación.** Se elige por consulta con el campo `"recuperacion"` o, por defecto, con la variable `RECUPERACION` del servicio `api`. La respuesta trae el modo usado.
+
+| Modo | Qué hace |
+|---|---|
+| `vector` (por defecto) | Solo similitud coseno, como en la línea base |
+| `pais` | Igual, pero si la pregunta nombra un país del dataset («EE. UU.», «Egipto», «Japan»…), su ficha pasa al primer lugar |
+| `hibrida` | `pais` más un puntaje léxico BM25 sumado a la similitud, para que «mayor participación renovable» encuentre el ranking |
+
+Las notas aprobadas D3 (datos de laboratorio) y D6 (promedio simple) se agregan en código a la respuesta (`app/anotaciones.py`).
+
+### Equipo con GPU NVIDIA
+
+`docker-compose.gpu.yml` pone Ollama en la GPU y usa por defecto `qwen2.5:7b`. Está pensado para 6 GB de VRAM: el modelo 7b en q4 ocupa unos 4,7 GB y `nomic-embed-text` unos 0,3 GB. El compose base no cambia, así que los equipos sin GPU siguen igual.
+
+1. Docker Desktop con backend WSL2 y el driver NVIDIA de Windows al día. No hace falta CUDA dentro de WSL.
+2. Opcional: en `%UserProfile%\.wslconfig`, `[wsl2]` con `memory=12GB`; luego `wsl --shutdown`.
+3. Levanta el stack y baja los modelos:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+docker compose exec ollama nvidia-smi                 # debe listar la GPU
+docker compose exec ollama ollama pull qwen2.5:7b
+docker compose exec ollama ollama pull qwen2.5:3b
+docker compose exec ollama ollama pull nomic-embed-text
+curl.exe -X POST http://localhost:8000/indexar
+docker compose exec ollama ollama ps                  # tras una consulta: PROCESSOR = 100% GPU
+```
+
+Para cambiar de modelo sin tocar el código:
+
+```powershell
+$env:OLLAMA_MODEL = "qwen2.5:3b"
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d api
+```
+
+`OLLAMA_NUM_CTX` (4096 por defecto) fija la ventana de contexto. Si `ollama ps` muestra parte del modelo en CPU, bájala a 3072 o usa el modelo 3b.
 
 En PowerShell usa `curl.exe` (en lugar de `curl`) o la interfaz Swagger en http://localhost:8000/docs.
 
@@ -151,7 +192,7 @@ python app\evaluacion.py --help
 python app\evaluacion.py datos\preguntas_evaluacion_green.csv --top-k 3 --temperatura 0.2 --mlflow --etiqueta linea_base
 ```
 
-Genera `datos/resultados_<fecha>.json` e imprime un resumen por tipo. Chequeos automáticos de primera pasada: `acierto_terminos` (todos los términos clave en la respuesta) y `hit_fuente` / `rango_fuente` (posición de la fuente esperada, para hit@1 y hit@3). **La clasificación final (correcta, incompleta, inventada) es manual.** Con `--mlflow` la corrida queda como run del experimento `Evaluacion_RAG_Green`, separado de las trazas del servicio. Otros parámetros: `--repeticiones`, `--ids`, `--tipos`, `--salida`.
+Genera `datos/resultados_<fecha>.json` e imprime un resumen por tipo. Chequeos automáticos de primera pasada: `acierto_terminos` (todos los términos clave en la respuesta) y `hit_fuente` / `rango_fuente` (posición de la fuente esperada, para hit@1 y hit@3). **La clasificación final (correcta, incompleta, inventada) es manual.** Con `--mlflow` la corrida queda como run del experimento `Evaluacion_RAG_Green`, separado de las trazas del servicio. Otros parámetros: `--recuperacion` (`vector`, `pais` o `hibrida`, registrado en MLflow junto con el modelo), `--repeticiones`, `--ids`, `--tipos`, `--salida`.
 
 Pruebas: `python -m pytest`.
 
@@ -164,6 +205,7 @@ Resultados y conclusiones en [docs/evidencias.md](docs/evidencias.md).
 - **C. Preguntas sin evidencia:** las 6 de `abstencion` (país fuera del dataset, CO₂, años, población…).
 - **D. Rendimiento:** 1, 5 y 10 consultas secuenciales, en frío y en caliente.
 - **E. Fragmentación:** `chunker=caracteres` frente a `chunker=parrafos`.
+- **F. Modelo y recuperación (iteración 2, en GPU):** `qwen2.5:1.5b`, `3b` y `7b` con `--recuperacion vector` y `hibrida`. Separa cuánto aporta el hardware (modelo mayor) y cuánto la recuperación.
 
 ## Solución de problemas
 
