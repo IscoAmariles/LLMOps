@@ -27,6 +27,9 @@ MLFLOW_URL = os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000")
 # docker-compose.gpu.yml (por defecto qwen2.5:7b). Sin GPU sigue el 1.5b.
 MODELO = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b")
 NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "4096"))
+# Modelos con razonamiento (p. ej. qwen3): OLLAMA_THINK=false evita el bloque
+# <think> en la respuesta. Sin la variable no se envia (qwen2.5 no lo usa).
+OLLAMA_THINK = os.getenv("OLLAMA_THINK") or None
 
 # Frases aprobadas por el Product Owner el 23/11/2026
 # (docs/03_Respuesta_Product_Owner_Aprobaciones.md, D3 y D5). evaluacion.py
@@ -130,15 +133,19 @@ PREGUNTA:
 RESPUESTA:
 """
 
+    cuerpo = {
+        "model": MODELO,
+        "system": instrucciones,
+        "prompt": prompt,
+        "stream": False,
+        "options": {"temperature": temperatura, "num_ctx": NUM_CTX}
+    }
+    if OLLAMA_THINK is not None:
+        cuerpo["think"] = OLLAMA_THINK.lower() == "true"
+
     respuesta = requests.post(
         f"{OLLAMA_URL}/api/generate",
-        json={
-            "model": MODELO,
-            "system": instrucciones,
-            "prompt": prompt,
-            "stream": False,
-            "options": {"temperature": temperatura, "num_ctx": NUM_CTX}
-        },
+        json=cuerpo,
         timeout=300
     )
     respuesta.raise_for_status()
