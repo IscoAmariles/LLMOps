@@ -39,5 +39,6 @@ services:
       # Solo para modelos con razonamiento (qwen3): OLLAMA_THINK=false.
       # Vacío = no se envía a Ollama.
       OLLAMA_THINK: ${OLLAMA_THINK:-}
-      # vector, pais o hibrida (app/recuperacion.py).
-      RECUPERACION: ${RECUPERACION:-vector}
+      # vector, pais o hibrida (app/recuperacion.py). hibrida es la configuración
+      # final del laboratorio (corrida R5, docs/evidencias.md «Iteración 2»).
+      RECUPERACION: ${RECUPERACION:-hibrida}
