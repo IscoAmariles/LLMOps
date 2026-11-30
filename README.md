@@ -99,15 +99,15 @@ El chunker por defecto se cambia con la variable de entorno `CHUNKER` del servic
 
 | Modo | Qué hace |
 |---|---|
-| `vector` (por defecto) | Solo similitud coseno, como en la línea base |
+| `vector` (por defecto en el compose base) | Solo similitud coseno, como en la línea base |
 | `pais` | Igual, pero si la pregunta nombra un país del dataset («EE. UU.», «Egipto», «Japan»…), su ficha pasa al primer lugar |
-| `hibrida` | `pais` más un puntaje léxico BM25 sumado a la similitud, para que «mayor participación renovable» encuentre el ranking |
+| `hibrida` (por defecto en `docker-compose.gpu.yml`) | `pais` más un puntaje léxico BM25 sumado a la similitud, para que «mayor participación renovable» encuentre el ranking |
 
 Las notas aprobadas D3 (datos de laboratorio) y D6 (promedio simple) se agregan en código a la respuesta (`app/anotaciones.py`).
 
 ### Equipo con GPU NVIDIA
 
-`docker-compose.gpu.yml` pone Ollama en la GPU y usa por defecto `qwen2.5:7b`. Está pensado para 6 GB de VRAM: el modelo 7b en q4 ocupa unos 4,7 GB y `nomic-embed-text` unos 0,3 GB. El compose base no cambia, así que los equipos sin GPU siguen igual.
+`docker-compose.gpu.yml` pone Ollama en la GPU y usa por defecto la configuración final del laboratorio: `qwen2.5:7b` con recuperación `hibrida` (resultados en [docs/evidencias.md](docs/evidencias.md), «Iteración 2»). Está pensado para 6 GB de VRAM: el modelo 7b en q4 ocupa unos 4,7 GB y `nomic-embed-text` unos 0,3 GB. El compose base no cambia, así que los equipos sin GPU siguen igual.
 
 1. Docker Desktop con backend WSL2 y el driver NVIDIA de Windows al día. No hace falta CUDA dentro de WSL.
 2. Opcional: en `%UserProfile%\.wslconfig`, `[wsl2]` con `memory=12GB`; luego `wsl --shutdown`.
